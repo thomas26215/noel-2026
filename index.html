@@ -5,33 +5,51 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#08102a">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎁</text></svg>">
 <title>Joyeux Noël</title>
 <style>
 body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-content:center;gap:16px;padding:24px;box-sizing:border-box;text-align:center;background:linear-gradient(#08102a,#162559 48%,#3a4f88);color:#eef3ff;font:19px/1.5 Georgia,serif;color-scheme:dark}
 p{margin:0}
+#barre{width:170px;height:4px;margin:0 auto;border-radius:4px;background:rgba(238,243,255,.16);overflow:hidden}
+#barre i{display:block;height:100%;border-radius:4px;background:#ffc869;transform:scaleX(0);transform-origin:0 0;transition:transform .25s}
+button{justify-self:center;padding:10px 22px;border-radius:999px;border:1px solid #ffc869;background:rgba(8,16,42,.85);color:inherit;font:inherit}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <p id="etat" role="status">La neige arrive…</p>
+<div id="barre" aria-hidden="true"><i></i></div>
+<button id="encore" hidden>Réessayer</button>
 <script>
 async function ouvrir() {
-  const etat = document.getElementById('etat');
+  const etat = document.getElementById('etat'), barre = document.getElementById('barre');
   const m = location.hash.match(/^#([\w-]{22})/);
-  if (!m) { etat.textContent = 'Il manque la fin du lien. Ouvre le lien complet que tu as reçu.'; return; }
+  if (!m) { barre.hidden = true; etat.textContent = 'Il manque la fin du lien. Ouvre le lien complet que tu as reçu.'; return; }
   let page;
   try {
-    const r = await fetch('contenu.bin');
+    // no-cache : toujours la dernière version, sans tout retélécharger si rien n'a changé
+    const r = await fetch('contenu.bin', {cache: 'no-cache'});
     if (!r.ok) throw new TypeError('reseau');
-    const d = new Uint8Array(await r.arrayBuffer());
+    const total = +r.headers.get('content-length'), morceaux = [], lecteur = r.body.getReader();
+    for (let recu = 0;;) {
+      const {done, value} = await lecteur.read();
+      if (done) break;
+      morceaux.push(value); recu += value.length;
+      if (total) barre.firstElementChild.style.transform = `scaleX(${Math.min(recu / total, 1)})`;
+    }
+    const d = new Uint8Array(await new Blob(morceaux).arrayBuffer());
     const brut = Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/') + '=='), x => x.charCodeAt(0));
     const k = await crypto.subtle.importKey('raw', brut, 'AES-GCM', false, ['decrypt']);
     page = new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: d.slice(0, 12)}, k, d.slice(12)));
   } catch (e) {
-    etat.textContent = e instanceof TypeError ? 'La connexion a échoué. Recharge la page.' : 'Ce lien est abîmé. Ouvre le lien complet que tu as reçu.';
+    barre.hidden = true; document.getElementById('encore').hidden = false;
+    etat.textContent = e instanceof TypeError ? 'La connexion a échoué.' : 'Ce lien est abîmé. Ouvre le lien complet que tu as reçu.';
     return;
   }
   document.open(); document.write(page); document.close();
 }
+document.getElementById('encore').onclick = () => location.reload();
 addEventListener('hashchange', () => location.reload());
 ouvrir();
 </script>
